@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>專業命理演算 - 100% 精確版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lunar-javascript/1.6.12/lunar.js"></script>
+    <style>
+        :root { --primary: #1a73e8; --accent: #d93025; --bg: #f8f9fa; }
+        body { font-family: -apple-system, sans-serif; background: var(--bg); padding: 20px; }
+        .card { max-width: 600px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .data-table td { padding: 12px; border: 1px solid #eee; }
+        .label-cell { background: #f1f3f4; font-weight: bold; width: 35%; }
+        .val-cell { color: var(--accent); font-weight: bold; font-size: 1.2em; }
+        input, button { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 6px; border: 1px solid #ddd; box-sizing: border-box; }
+        button { background: var(--primary); color: white; cursor: pointer; border: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2 style="text-align:center;">精確命理演算引擎</h2>
+    <input id="name" type="text" placeholder="姓名">
+    <input id="birthDate" type="date">
+    <input id="birthTime" type="time">
+    <button onclick="calculate()">執行專業數據演算</button>
+
+    <div id="report" style="display:none;">
+        <table class="data-table">
+            <tr><td class="label-cell">受測者</td><td id="resName" class="val-cell"></td></tr>
+            <tr><td class="label-cell">命宮位置</td><td id="resPalace" class="val-cell"></td></tr>
+            <tr><td class="label-cell">五行局</td><td id="resBureau"></td></tr>
+            <tr><td class="label-cell">命宮主星</td><td id="resStar" class="val-cell"></td></tr>
+            <tr><td class="label-cell">生命靈數</td><td id="resNum" class="val-cell"></td></tr>
+        </table>
+    </div>
+</div>
+
+<script>
+function calculate() {
+    const bDate = document.getElementById('birthDate').value;
+    const bTime = document.getElementById('birthTime').value;
+    if (!bDate || !bTime) return alert("請輸入完整資料");
+
+    // 1. 取得陽曆 → 農曆
+    const solar = Solar.fromDate(new Date(bDate));
+    const lunar = solar.getLunar();
+    let lMonth = lunar.getMonth();
+    let lDay = lunar.getDay();
+    if (lMonth < 0) lMonth = Math.abs(lMonth); // 閏月簡化處理
+
+    // 2. 時辰地支索引
+    const hour = parseInt(bTime.split(':')[0], 10);
+    const zhiIdx = (hour >= 23 || hour < 1) ? 0 : Math.floor((hour + 1) / 2);
+
+    // 3. 定命宮 (你的絕對公式)
+    let mIdx = (2 + lMonth - 1 - zhiIdx + 12) % 12;
+
+    // 4. 定五行局 (起納音：年干 -> 局)
+    const yearGanIdx = lunar.getYearGanIndex();
+    const startGanIdx = (yearGanIdx * 2 + 2) % 10;
+    const mGanIdx = (startGanIdx + (mIdx - 2 + 12) % 12) % 10;
+
+    // 這裡維持你原本的矩陣與分段
+    const BureauMatrix = [
+        [4, 2, 5], [4, 2, 5], [6, 5, 3], [6, 5, 3], [3, 4, 2],
+        [3, 4, 2], [5, 3, 4], [5, 3, 4], [2, 6, 5], [2, 6, 5]
+    ];
+    const groupIdx = Math.floor(((mIdx < 2 ? mIdx + 10 : mIdx - 2)) / 2) % 3;
+    const bureau = BureauMatrix[mGanIdx][groupIdx];
+
+    // 5. 紫微起例對照表 (你的絕對表)
+    const ziTable = {
+        2: [1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,0,0,1,1,2,2,3,3,4],
+        3: [2,0,1,3,1,2,4,2,3,5,3,4,6,4,5,7,5,6,8,6,7,9,7,8,10,8,9,11,9,10],
+        4: [3,11,0,1,4,0,1,2,5,1,2,3,6,2,3,4,7,3,4,5,8,4,5,6,9,5,6,7,10,6],
+        5: [4,1,11,0,1,5,2,0,1,2,6,3,1,2,3,7,4,2,3,4,8,5,3,4,5,9,6,4,5,6],
+        6: [5,2,1,11,0,1,6,3,2,0,1,2,7,4,3,1,2,3,8,5,4,2,3,4,9,6,5,3,4,5]
+    };
+    let ziIdx = ziTable[bureau][lDay - 1];
+
+    // 6. 天府位置 (你的鏡像公式)
+    let tfIdx = (4 - ziIdx + 12) % 12;
+
+    // 7. 14 主星佈局引擎
+
+    // 紫微星系 (逆行)
+    const stars = [];
+    const ziStars = ["紫微", "天機", "太陽", "武曲", "天同", "廉貞"];
+    const ziPos   = [0, 11, 9, 8, 7, 4]; // 相對紫微的 offset
+    ziPos.forEach((offset, i) => {
+        if ((ziIdx + offset) % 12 === mIdx) stars.push(ziStars[i]);
+    });
+
+    // 天府星系 (順行) – 保留你的排佈
+    const tfStars = ["天府", "太陰", "貪狼", "巨門", "天相", "天梁", "七殺", "破軍"];
+    const tfPos   = [0, 1, 2, 3, 4, 5, 6, 10];
+    tfPos.forEach((offset, i) => {
+        if ((tfIdx + offset) % 12 === mIdx) stars.push(tfStars[i]);
+    });
+
+    // 8. 命宮主星顯示優先權修正：
+    // 若同時有紫微與七殺，固定顯示「紫微、七殺」順序，避免誤判為只有七殺
+    let mainStars = [...stars];
+    const hasZiWei = mainStars.includes("紫微");
+    const hasQiSha = mainStars.includes("七殺");
+
+    if (hasZiWei && hasQiSha) {
+        mainStars = ["紫微", "七殺"];  // 視為紫微七殺同宮，紫微為主
+    } else if (hasZiWei) {
+        // 紫微優先放在最前
+        mainStars = ["紫微"].concat(mainStars.filter(s => s !== "紫微"));
+    }
+
+    // 9. 生命靈數
+    const sumFunc = (n) => n.toString().split('').reduce((a,b)=>a+parseInt(b,10), 0);
+    let lNum = sumFunc(bDate.replace(/-/g,''));
+    while (lNum > 9 && ![11,22,33].includes(lNum)) lNum = sumFunc(lNum.toString());
+
+    // 10. 渲染結果
+    const zhiNames = ["子","丑","寅","卯","辰","巳","午","未","申","酉","戌","亥"];
+    document.getElementById('resName').innerText = document.getElementById('name').value || "受測者";
+    document.getElementById('resPalace').innerText = `${zhiNames[mIdx]}宮`;
+    document.getElementById('resBureau').innerText = ["","","水二局","木三局","金四局","土五局","火六局"][bureau];
+    document.getElementById('resStar').innerText = mainStars.length > 0 ? mainStars.join('、') : "命無正曜";
+    document.getElementById('resNum').innerText = lNum;
+    document.getElementById('report').style.display = 'block';
+}
+</script>
+</body>
+</html>
